@@ -96,7 +96,22 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   fall through the machine to the ground.
 - **A container's load is drawn clipped by its first 28 `grains` boxes.** A bucket with more shows material
   through its walls, and the log says "grain clip". Merge thin wall strips into fewer boxes.
+- **The drawn load is hidden behind the bucket's `grains` plates, not behind the drawn steel.** If a curved bucket's
+  floor plates sit even 5–10 cm under the curved floor that's drawn, the load shows through the bucket's bottom.
+  Lay the floor plates along the drawn floor's inside face (sample the mesh across the middle of the bucket).
+- `[bucket] heap` sets how far the load mounds over the rim. 0.25 m looks level-full; 0.6 m gives a heaped load.
 - Bucket hooks and chain points exist only where there is a `[[recovery]]` row; a lug in the model does nothing.
+- **Levelling with an articulation's roll axis:** a `[[steer]]` can drive a roll axis, with its `ask` pointing at a
+  `[[value]]` the step script sets. Notes from a cold planer:
+  - Find the ask's sign from the log (the ask against `machine.joint("<joint>.<axis>")` once settled) and fix it
+    in the code. A runtime "it's running backward, flip it" check misfired on the joint's lag and flipped back and
+    forth.
+  - Drive one axle's roll and let the other axle oscillate freely (`[[axle]] oscillate`). Two driven axles twisted
+    the machine between them and it bounced.
+  - Integrate the lean error gently and keep the target within a few degrees of where the joint actually is, or it
+    winds up at its stop and overshoots.
+  - A tool wedged in the ground (a milling drum in its cut) resists rolling the machine at all.
+- A `select` control's `start` is a position index from 0 (`start = 3` starts in the fourth position).
 
 ## Models and the rig file
 
@@ -111,6 +126,12 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
 - Use named paint areas (`paint:<area>` in the model plus `[model.paint]`) for true colours. The `rubber` slot
   darkens any colour put on it.
 - `[model] leave_out` matches name beginnings; `leave_out_named` matches an exact part name.
+- **Models have no text.** For gauge and switch labels, draw each letter as thin painted boxes (a small stroke font
+  on a 2 × 4 grid works) a millimetre proud of the panel. Check the view from the driver's eye: things in front
+  of the panel (a console lip) can hide the bottom rows.
+- **Recolouring a model with colours baked into its vertices:** swap one exact RGB value rather than a hue range,
+  so lights, glass and trim stay as they are. Afterwards remake the far copies with `mod_coarse.py` (the game
+  refuses a far copy made from another mesh) and refresh the walk file's `mesh_hash`.
 - After changing a mesh, rerun `mod_walk.py` for the walk surface. Pass `--skip` for parts that move (shoes,
   belt segments, fans, wheel pins), or they get walk hulls of their own.
 
@@ -124,6 +145,15 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   grains-only floor and walls inside the intake's box under the first belt's head (the community RM250 cold
   planer mod uses cheeks and a back plate like this).
 - At most 2 belts and 4 intakes per machine. Belts and intakes run only at the share the step script sets.
+- **An intake takes only while its `onto` belt moves with room on the segment it lays on.** A belt-to-belt
+  transfer hopper backs up and overflows when the second belt's drop segment is at all full, and material heaped
+  above the intake's box goes to sleep and is never taken (unless the intake has `take_depth`). If the first belt
+  is only for show, lay the pickup straight onto the last belt and let the first one run empty under a cover.
+- A belt's rated `speed` × `area` overstates what it carries in practice. If a script limits travel speed to what
+  the belts carry, make the share a tunable value and tune it in game. Roughly a quarter to a third of the rating
+  was safe for a cold planer.
+- When the belts stop, keep them running a few seconds after the pickup stops so they empty into the truck,
+  instead of stopping both at once.
 
 ## Mod loader extras (terrain editing)
 
