@@ -1,0 +1,151 @@
+# Dirt Town modding notes for Claude
+
+Lessons from building machine mods for the Steam game **Dirt Town**: excavators, a wheel loader, a dozer, a cold
+planer, a slipform paver, a tracked crusher and buckets. Most of it is about what the game refuses or does
+differently from what the docs suggest. It was all learned the hard way, in game.
+
+These notes were written in December 2026 against game build `8bc760ee0dcf` and the community mod loader 4.1.x.
+The game changes often. Treat every rule here as "true when written" and check it against the current kit and logs.
+
+## How to work
+
+- **The official modding kit's `README.md` is the format guide.** It covers every row and key. Read the section
+  you need before guessing, and grep it for the exact key. The kit also has worked examples (crawler dozer,
+  crawler excavator, wheel loader + bucket, articulated hauler, tipping trailer, wheeled crusher, rock claw) and
+  tools (`mod_build.py`, `mod_walk.py`, `mod_coarse.py`). A new kit can document a game build newer than the one
+  installed, so check the exe date and the log before using a new key.
+- **The game log is the truth.** After every in-game test, read it before changing anything:
+  - game: `%APPDATA%\Dirt Town\<profile id>\log\run.*.log`. Look for `mod: loaded '<id>' <version>` and
+    `mod: refused <path>: <reason>`. A refused mod silently falls back to any Workshop copy with the same id.
+  - mod loader: `<game folder>\mods\modloader.log` (script errors, `loader.log` lines).
+- **Mods live in** `%APPDATA%\Dirt Town\<profile id>\mods\<id>\` (`mod.toml` plus files). Mods downloaded from a
+  multiplayer host go in `remote-mods\`. Press Reload on the in-game Mods page after copying.
+- **Raise `version` in `mod.toml` on every change.** Workshop updates are refused unless the version goes up, and
+  the log's `loaded ... <version>` line is the quickest proof that the game is running your new build.
+- **Copy, then verify.** After installing, hash-compare the installed files with the build output. Workshop
+  installs and friends' auto-installers can overwrite local copies.
+- **Build from a script.** Generating the item TOML, rig, scripts and model from one Python build script, with
+  a version constant, makes changes repeatable and reviewable. Hand edits to installed files get lost.
+
+## Things the checker does not catch (the game refuses the whole mod)
+
+The kit's and the loader's `dt_check.py` are useful but miss these. Check them yourself:
+
+- **A body's boxes must all agree on `ground`.** "A body meets the static ground or not as a whole"; only a
+  cutting body's box may differ. Mixing `ground = false` grain-catcher boxes into a hull gets the mod refused.
+  Posed parts' boxes count as their carrier body's, so they must agree with it too.
+- **Hinge stops** (on the older build): `min_deg <= 0 <= max_deg` was required. Newer builds allow stops away from 0
+  with `start_deg`.
+- **A `[[screen]]` anchor part must hang directly from a body's part**, not from a part under it.
+- **A mesh primitive with 0 indices** (for example after welding vertices) refuses the model. After any mesh edit,
+  check that no primitive is empty.
+- **`.mesh` files are capped at 16 MB.**
+- **The root body may not state `origin`** (newer builds).
+- **`[[recovery]] name` must be an identifier** (a-z, 0-9, _), not free text.
+- **`[model] inside` parts:** a cab script may turn only parts listed in `inside`, and the render script only the
+  others. Turning one from the wrong side is an error. Wrapping cab code in `pcall` hides this, so screens just
+  stay dead.
+
+## Scripts (Luau)
+
+- `step` runs only on the game simulating the machine. `render` runs on every game. `cab` runs only on the game
+  whose camera is in the cab.
+- Step-only calls include `machine.lever`, `machine.toast`, `Value:set`, `Belt:run`, `Intake:run` and ram asks. In
+  a cab script read levers through `machine.hands():lever(name)`.
+- **To show something on every player's game**, set a `[[value]]` (or a hidden dial joint) in `step`, then read it
+  in `render`.
+- `Part:turn(a)` turns about the direction to the `<part>_axis` part (right-hand rule). `Part:slide(v)` moves the
+  part in its parent's frame "over any turn". Both persist until called again.
+- `Body:position()` returns the body's item-frame origin as placed by the physics, **not** the TOML `origin`
+  value. Don't use it to work out in-model geometry; use the body's axes (`forward`, `up`, `right`) instead.
+- Plain `print` may not reach the loader log. Use `pcall(loader.log, ...)` for diagnostics, and keep them
+  rate-limited.
+- No `os.clock` and no `gcinfo`. The game runs 60 steps a second. Scripts have about 4 MB: unbounded tables (for
+  example "cells already done" sets) run out after a few hundred metres of work, so cap them or use a ring
+  buffer.
+- **A held keyboard key gives a mod axis a steady 0.5**, not 1.0. Stock machines ramp a held key to full; mod
+  machines don't. If keyboard players matter, ramp a steady ±0.5 up to ±1 over about 0.3 s in the step script
+  and pass stick values through.
+- If a player's inputs cap at a fraction (for example exactly ±0.33 on every mod machine), check for a gamepad
+  that Windows also exposes as a second "joystick" device with a stick role. Setting that joystick's role to
+  `off` in the game's machine settings fixed it.
+
+## Rams, controls and hydraulics
+
+- Ram speed does **not** follow engine revs. It is rate × ask × the seat's Hydraulic speed setting. A ram's `revs`
+  only changes the revs readout and the sound.
+- Don't hard-code a ram `inertia` far below what the arm really carries: the arm lags its rate badly. Leave it out
+  and the game works it out.
+- Boom float: `Ram:float()` with the lever centred lets a loaded boom sink. A fix that worked well: when the lever
+  centres, hold the boom; after 0.25 s note the boom joint's load (`machine.joint_load`); switch to float only
+  once the load drops below about 40% of that note (the ground has taken the arm); hold again and take a new
+  note if the boom starts to fall.
+- A `[[panel]]` control is read whether or not anyone sits in a seat; a seat's control reads 0 while nobody works
+  that seat. Put plant controls (crusher, conveyor) on panels. "Use" reaches only a panel's first toggle, so give
+  each toggle its own panel at least 0.5 m apart.
+
+## Bodies, joints and shapes
+
+- **Posed joints** (`posed = true`) have no physics joint: the child is shapes of its carrier, placed where its
+  ram puts it. They're good for parts that must not shake the machine (conveyors, legs, gauges).
+- **Multiplayer jitter:** other players see a physics copy of your machine. Arm bodies jumped and swung on other
+  games until they got `drawn = "joint"`, `[[plane]]` rows and `sleeps` / `solver` settings like the kit's
+  crawler excavator example. Compare against the matching stock example when something looks wrong only for
+  other players.
+- **Loose material (grains)** rests only on boxes with `grains = true`. Without one under a pour point, grains
+  fall through the machine to the ground.
+- **A container's load is drawn clipped by its first 28 `grains` boxes.** A bucket with more shows material
+  through its walls, and the log says "grain clip". Merge thin wall strips into fewer boxes.
+- Bucket hooks and chain points exist only where there is a `[[recovery]]` row; a lug in the model does nothing.
+
+## Models and the rig file
+
+- **Without `[[road_wheel]]` rig rows the game draws its own default tyres** at each wheel. To hide physics
+  wheels inside drawn crawlers, give each wheel a road-wheel row pointing at a tiny part (a few-mm pin) at its
+  hub.
+- Rig `[[cylinder]]`: the barrel stands at its base aimed at the end, unstretched. The **shaft is stretched along
+  its own +z** by (pin distance - barrel length), so model the rod bare, 0..1 along +z, with no eye (an eye
+  would squash). Barrels and shafts are laid along their part's +z; a link modelled off +z hangs wrong.
+- Back faces are culled. Deleting a logo from a hollow shell leaves a see-through hole; add an outward-facing
+  panel in its place.
+- Use named paint areas (`paint:<area>` in the model plus `[model.paint]`) for true colours. The `rubber` slot
+  darkens any colour put on it.
+- `[model] leave_out` matches name beginnings; `leave_out_named` matches an exact part name.
+- After changing a mesh, rerun `mod_walk.py` for the walk surface. Pass `--skip` for parts that move (shoes,
+  belt segments, fans, wheel pins), or they get walk hulls of their own.
+
+## Belts, intakes and transfers (`[[belt]]`, `[[intake]]`)
+
+- A belt's loop is the rig's `[loop.<name>]`: points `[z, y, 0]` in the model's frame, the top run toward the
+  head; plus `_segment`, `_support` (with one `"drive"` head pulley and a hindmost `"plain"` tail) and `_pulley`
+  rows. It pours over its head as loose grains, at the hood's foot.
+- An intake takes **resting** loose material inside its box and lays it on its `onto` belt's drop point, wherever
+  that belt is. Grains falling through the box are mostly missed. For a belt-to-belt transfer, put a
+  grains-only floor and walls inside the intake's box under the first belt's head (the community RM250 cold
+  planer mod uses cheeks and a back plate like this).
+- At most 2 belts and 4 intakes per machine. Belts and intakes run only at the share the step script sets.
+
+## Mod loader extras (terrain editing)
+
+The community mod loader (github.com/veilednet/DirtTownModLoader) adds Extended Luau: `terrain.dig`,
+`terrain.fill`, `terrain.height`, `terrain.material`, `loader.session()`, `loader.is_host()` and more. Notes:
+
+- Extended Luau and modder mode are settings in `Dirt Town\mod_configs\mod_loader.ini`. A loader update can reset
+  them, so check that file after updating.
+- `terrain.dig` and `terrain.fill` work only on the host's game. In multiplayer, do ground edits where
+  `loader.is_host()` is true.
+- Prefer relative `dig` and `fill`. `terrain.flatten` dug holes in game.
+- `terrain.height` lags a few ticks after an edit, so never size a correction from a height read just after a
+  dig.
+- Ground cells hold at most 4 material layers. A fill onto a full cell thickens the top layer, so new material can
+  come up as the old one. `terrain.material` reports only the surface.
+- Material ids differ per site (the site's materials list index), so probe rather than hard-code. Give each test
+  dab its own spot: overlapping dabs bury each other.
+- A dig radius of 0.13 m touches one 0.25 m cell exactly, with no soft edge.
+
+## Respect other people's work
+
+- Many Workshop and community models carry no license. Ask the author before converting or republishing theirs,
+  and credit them in `mod.toml`.
+- Keep trademarked logos (for example manufacturer badges) off published mods.
+- Use other mods as technique references. Write your own code and geometry rather than copying files.
