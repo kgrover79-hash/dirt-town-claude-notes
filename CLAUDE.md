@@ -128,16 +128,20 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   a plain box with `grains = true` plates everywhere except the opening. Boulders stay on top of it.
 - **Tyres fell through a box with `passes = ["rocks", "grains"]`**, though that is how the stock crusher's mouth plate
   is made. We never isolated that one from the edge problem below.
-- **Avoid an edge a tyre has to climb.** Seen in a debug dump: a loaded hauler backed onto a deck standing 4.5 cm proud.
-  As a tyre met the deck's edge, its contact normal leaned off the vertical, and the game put the tyre back on
-  the ground (`on the ground handed outside the cone`). It stayed there for 1.6 s and 1.5 m, straight across the deck,
-  and where the ground ended under the deck it rolled down the corner and sank. The tyre beside it stayed on the
-  deck's contact and crossed without trouble. A faster crossing (5 m/s) also got over.
-  - Over solid ground this does no harm, so a test plate lying on a yard will not show it. Test over the hole.
-  - The fix we're trying, not yet confirmed in game: cut the deck to the hole, keep its top 1 to 2 cm below the ground
-    around it, and stand it on legs, with the ground under it well out of a tyre's reach.
-- A loaded tyre squashes about 0.15 m on a machine's box, and more while its bogie mate hangs. On hard ground it hardly
-  gives at all, so a truck stands slightly lower on a deck than on the yard beside it.
+- **A loaded tyre can ignore a deck and fall where the ground under it ends.** Seen in debug dumps of a loaded hauler backing
+  onto a deck over a pit:
+  - The tyre squashes 0.1 to 0.2 m on hard ground, so it meets the deck's edge from the side, even with the deck flush or
+    slightly below the ground. The game may then put it back on the ground (`on the ground handed outside the cone`).
+    One tyre of a pair can be handed over while the other carries on normally.
+  - Pressed that deep into a thin sheet (4 cm), it stayed on the ground until it reached a box about 0.2 m thick. Then it
+    showed `on machine ... climbing out` and rose onto the deck slowly, over a metre or more.
+  - Where the ground ended before that, it rolled down the corner and sank. Over solid ground none of this does any harm,
+    so a test plate lying on a yard won't show it. Test over the hole.
+  - Making the deck flush did not fix it. What we're trying now, not yet confirmed in game: a deck about 0.2 m thick or more,
+    starting well before the hole, whose edges slope down into the ground so there is none to meet. Every shape of that
+    body is `ground = false`, so it passes through the ground but still holds machines, and a second body with legs
+    carries it on a `slider` joint with 1 mm of travel.
+- On a machine's box a loaded tyre gives about 0.15 m, and more while its bogie mate hangs.
 
 ## Models and the rig file
 
