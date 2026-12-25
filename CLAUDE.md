@@ -211,6 +211,16 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
 - Join road and ramp pads carefully. Where a level pad overlapped the top of a ramp we got a step almost 1 m high.
   Check the finished height profile along every route.
 
+- **Rivers and culverts** (read from the game's own files and other maps; our own river is not yet tested in game):
+  - A river is ground you carve, plus a `spring` row with a `rate` in m3 a second at its head, plus `water_level` rows down
+    its bed so it starts full. A `spring` takes a level or a `rate`, never both. Let the bed fall all the way to the map's edge.
+  - The game has culvert pipes: `attachment` rows named `pipe` (10.67 m long, 1.6 m bore) and `pipe_small` (7.11 m,
+    1.07 m). Players move them with a tow chain, and water flows once a pipe is unhooked and settled.
+  - None of the task kinds the game names is for pipes. Score the rebuilt road with a `level` task instead.
+  - If players fill the crossing without pipes the river backs up. Make the road the lowest way over, so it does not spill
+    into a pit. Check it by finding the lowest route for the water on the height map.
+- Boulders rest on a deck that loose dirt falls through, so do not give a grated load-out an ore that has to be blasted.
+
 ## Mod loader extras (terrain editing)
 
 The community mod loader (github.com/veilednet/DirtTownModLoader) adds Extended Luau: `terrain.dig`,
