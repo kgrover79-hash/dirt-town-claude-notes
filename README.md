@@ -2,7 +2,7 @@
 
 Notes for anyone using Claude (Claude Code or similar) to build mods for the Steam game Dirt Town. They hold
 the game's rules and gotchas we learned while making machine mods: what the game refuses that the checkers miss,
-how the scripts really behave, belts and intakes, multiplayer, and the community mod loader's terrain editing.
+how the scripts really behave, belts and intakes, multiplayer, custom maps, and the community mod loader's terrain editing.
 
 ## How to use
 

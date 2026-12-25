@@ -1,7 +1,7 @@
 # Dirt Town modding notes for Claude
 
 Lessons from building machine mods for the Steam game **Dirt Town**: excavators, a wheel loader, a dozer, a cold
-planer, a slipform paver, a tracked crusher and buckets. Most of it is about what the game refuses or does
+planer, a slipform paver, a tracked crusher, buckets and a custom map. Most of it is about what the game refuses or does
 differently from what the docs suggest. It was all learned the hard way, in game.
 
 These notes were written in December 2026 against game build `8bc760ee0dcf` and the community mod loader 4.1.x.
@@ -18,6 +18,12 @@ The game changes often. Treat every rule here as "true when written" and check i
   - game: `%APPDATA%\Dirt Town\<profile id>\log\run.*.log`. Look for `mod: loaded '<id>' <version>` and
     `mod: refused <path>: <reason>`. A refused mod silently falls back to any Workshop copy with the same id.
   - mod loader: `<game folder>\mods\modloader.log` (script errors, `loader.log` lines).
+- **For anything physical, take a debug dump before guessing.** The game's own "Debug dump" control writes
+  `%APPDATA%\Dirt Town\<profile id>\dumps\mark_*.zip`. Its `history.txt` holds the last 20 seconds of every machine,
+  tick by tick: body positions and speeds, and for each wheel its travel (`len`), load (`N`), contact normal (`n`)
+  and what it stands on (`on the ground`, `on machine <id> body <n>`). `state.txt` is the moment itself. One dump
+  settled a problem that four rounds of guessing from screenshots did not. A dump also holds the player's Steam
+  account number and hardware names, so don't post it publicly.
 - **Mods live in** `%APPDATA%\Dirt Town\<profile id>\mods\<id>\` (`mod.toml` plus files). Mods downloaded from a
   multiplayer host go in `remote-mods\`. Press Reload on the in-game Mods page after copying.
 - **Raise `version` in `mod.toml` on every change.** Workshop updates are refused unless the version goes up, and
@@ -41,6 +47,8 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   check that no primitive is empty.
 - **`.mesh` files are capped at 16 MB.**
 - **The root body may not state `origin`** (newer builds).
+- **Number ranges.** `dt_check.py` passes a value outside a key's documented range (for example a crawler's
+  `top_speed = 0.1`); the game then refuses the mod.
 - **`[[recovery]] name` must be an identifier** (a-z, 0-9, _), not free text.
 - **`[model] inside` parts:** a cab script may turn only parts listed in `inside`, and the render script only the
   others. Turning one from the wrong side is an error. Wrapping cab code in `pcall` hides this, so screens just
@@ -113,6 +121,24 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   - A tool wedged in the ground (a milling drum in its cut) resists rolling the machine at all.
 - A `select` control's `start` is a position index from 0 (`start = 3` starts in the fourth position).
 
+## Decks, grates and ramps that machines drive on
+
+- **Which boxes hold what:** a plain box (no `grains`, no `passes`) holds machines, tyres and rocks, and loose
+  material falls straight through it. Add `grains = true` to hold loose material too. So a drive-over dump grate is
+  a plain box with `grains = true` plates everywhere except the opening. Boulders stay on top of it.
+- **Tyres fell through a box with `passes = ["rocks", "grains"]`**, though that is how the stock crusher's mouth plate
+  is made. We never isolated that one from the edge problem below.
+- **Avoid an edge a tyre has to climb.** Seen in a debug dump: a loaded hauler backed onto a deck standing 4.5 cm proud.
+  As a tyre met the deck's edge, its contact normal leaned off the vertical, and the game put the tyre back on
+  the ground (`on the ground handed outside the cone`). It stayed there for 1.6 s and 1.5 m, straight across the deck,
+  and where the ground ended under the deck it rolled down the corner and sank. The tyre beside it stayed on the
+  deck's contact and crossed without trouble. A faster crossing (5 m/s) also got over.
+  - Over solid ground this does no harm, so a test plate lying on a yard will not show it. Test over the hole.
+  - The fix we're trying, not yet confirmed in game: cut the deck to the hole, keep its top 1 to 2 cm below the ground
+    around it, and stand it on legs, with the ground under it well out of a tyre's reach.
+- A loaded tyre squashes about 0.15 m on a machine's box, and more while its bogie mate hangs. On hard ground it hardly
+  gives at all, so a truck stands slightly lower on a deck than on the yard beside it.
+
 ## Models and the rig file
 
 - **Without `[[road_wheel]]` rig rows the game draws its own default tyres** at each wheel. To hide physics
@@ -154,6 +180,26 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   was safe for a cold planer.
 - When the belts stop, keep them running a few seconds after the pickup stops so they empty into the truck,
   instead of stopping both at once.
+
+## Maps (sites)
+
+- A site is `sites\<id>\<id>.toml` in the profile folder, plus the images and tree list it names.
+- **Changing a site's ground or its machines makes old saves refuse to load** ("was made against another ground or
+  other machines"). Start a new game to test each change, and keep a copy of any save that matters.
+- **The ground grid is 0.25 m**, with heights sloping between points, so no wall is truly vertical: it always takes one
+  cell to fall. Corners of a box fitted into a hole can cut into that slope. Check boxes against the interpolated
+  height, not the nearest cell.
+- **Loose ground slides from cell to cell and ignores the machine standing there.** Material heaped around a sunken
+  hopper creeps in underneath it. Keep solid ground close under the hopper and hard against its rim.
+- `[[attachment]]` rows start mod machines on the map: `kind`, `x`, `z`, `yaw_deg`, `own = "owned"`. `[avatar]` sets where the
+  player starts.
+- **A hauler can start loaded:** `fill = "<material>"` in its row, with `fill_m3` to set the amount. Ores pour out
+  normally. `fill = "rock"` makes one solid lump that never tips out.
+- **For a bed of boulders,** place them one by one with a `rock_brush` row (`pile = true`, `margin = 0`, and
+  `darts = [[x, z, y, qx, qy, qz, qw, hx, hy, hz, variant], ...]`) just above the bed floor. They settle in, tip out and
+  go through a crusher.
+- Join road and ramp pads carefully. Where a level pad overlapped the top of a ramp we got a step almost 1 m high.
+  Check the finished height profile along every route.
 
 ## Mod loader extras (terrain editing)
 
