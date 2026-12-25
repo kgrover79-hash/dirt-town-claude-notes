@@ -143,7 +143,9 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
     with legs carries it on a `slider` joint with 1 mm of travel.
   - The same thing then happened driving off: a tyre squashed into the deck caught the ground's own corner hidden just
     under it, was handed to the ground and fell. So the ground needs no corner within about half a metre under the deck
-    either. We now slope it down gently from the deck's border (0.6 m over 2.75 m); that part is not yet confirmed.
+    either. We now slope it down gently from the deck's border (0.6 m over 2.75 m).
+    Tested in game: a loaded hauler backed on, dumped through the grate and pulled forward with no tyre dropping, and
+    no gap showed round the deck. Driving off still loaded has not been tried on this version.
   - Keep legs well clear of the sides of their pockets (0.2 m or more). Legs 0.1 m from a sloping side were pushed up 4 cm.
 - On a machine's box a loaded tyre gives about 0.15 m, and more while its bogie mate hangs.
 
