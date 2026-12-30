@@ -4,7 +4,8 @@ Lessons from building machine mods for the Steam game **Dirt Town**: excavators,
 planer, a slipform paver, a tracked crusher, buckets and a custom map. Most of it is about what the game refuses or does
 differently from what the docs suggest. It was all learned the hard way, in game.
 
-These notes were written in December 2026 against game build `8bc760ee0dcf` and the community mod loader 4.1.x.
+These notes were written in December 2026, first against game build `8bc760ee0dcf`, later `d92831bb5c11` (0.2.0), and the
+community mod loader 4.1.x.
 The game changes often. Treat every rule here as "true when written" and check it against the current kit and logs.
 
 ## How to work
@@ -54,7 +55,27 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   others. Turning one from the wrong side is an error. Wrapping cab code in `pcall` hides this, so screens just
   stay dead.
 
+- **The game names only one fault per load, and one bad file drops the whole mod.** Fix it, load again, and expect the next.
+- **Item ids hold 32 letters at most**, and a mod 32 items and 256 MB. Count any ending a build script adds.
+- **A mesh takes 1024 parts and 2048 primitives at most.**
+- **A body that cuts, or bears with `bears = { edge = ... }`, is a soil tool:** every box half extent at least 0.02 m, and no
+  `friction`, `damping`, `sleeps` or `solver`. Plain `bears = true` with every shape `ground = false` is free of this.
+- **`[coupler]` and `[bracket]` cannot be on one item**, and `[[screen]] page = "dig"` needs a grade hold with `servo.keeps`,
+  which needs `[coupler]`. A bracket machine has to draw a dig page of its own with model parts and the cab script.
+- **`dt_check.py` can also be too strict.** The 4.1.7 one refuses `revs` on an engine beside a `[[motor]]`, which the game takes.
+
 ## Scripts (Luau)
+
+- **Each call has a budget:** `step` 10000, `render` and `cab` 2000, and 100000 for the top level with `start()`. Growing
+  tables count too. A script that runs past it is stopped **and stays off** for that machine: order a new one to test the fix.
+  Spread work over frames (a quarter of a list each frame) instead of doing it all in one.
+- Luau allows 200 locals in one function, the file's top level included. Wrap added blocks in `do ... end` or a function.
+  A script file is 65536 bytes at most.
+- **Where a call may stand:** `Part:slide / spin / turn / show` only in `render` or `cab`, never at the top level;
+  `Value:set` only in `step` or `start`; `machine.lever / pressed / toast`, `Ram:ask` and the grade hold only in `step`.
+  A `press` control is read with `machine.pressed`; `machine.lever` on one is an error and stops the script.
+- A toast is 64 bytes at most, and a second one within a second is dropped.
+- Render state outlives a respawn, so clear lists such as "cells already done" when the machine stops and starts again.
 
 - `step` runs only on the game simulating the machine. `render` runs on every game. `cab` runs only on the game
   whose camera is in the cab.
@@ -91,6 +112,25 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
 - A `[[panel]]` control is read whether or not anyone sits in a seat; a seat's control reads 0 while nobody works
   that seat. Put plant controls (crusher, conveyor) on panels. "Use" reaches only a panel's first toggle, so give
   each toggle its own panel at least 0.5 m apart.
+
+- **A pinned tool is not in the ram's worked-out inertia.** Give the lift and curl rams `inertia` for the arm itself plus
+  `hung_reach` for what the bracket or coupler carries. Our 90 t excavator's old coupler ram stated 182 kg m2 while a 4 t claw
+  on it came to about 14000: in a side-view model the claw swung tens of centimetres after the lever was let go. With 3500
+  plus `hung_reach = 1.3` it stopped within a couple of millimetres. Making the claw heavier made it worse.
+- **A light body in a loaded chain bounces.** A swivel between the coupler and the tool shook at an inertia of 150 kg m2 and
+  was still at 4000, about that of its load.
+- **`[[seat]] float` on a bracket machine belongs to the pinned attachment**, so your own boom float gets no card line. Leave
+  it out and give the control `shows = "<control>.value"`.
+
+## Attachments (`[hooks]`)
+
+- An item with `[hooks]` fits every bracket, comes up at the station and in the seat's Switch attachment list, and may have joints, rams,
+  controls and a step script of its own. It may not have a seat, an engine, `[tune]`, lamps or voices.
+- **For an attachment's sound,** put a `[[loop_voice]]` on the carrier, give the carrier a control on the same key and pass it on
+  through a `[[value]]`. Use a `hold`, not a `toggle`: two toggles on one key get out of step.
+- With the loader's Extended Luau, a carrier can tell which tool it wears: `world.nearest(where the tool would stand, "<id>")`
+  and check the distance. Look about once a second, and have a fallback for players without the loader.
+- Buckets hung facing forward need checking against the stick through the whole turn, not just at both ends.
 
 ## Bodies, joints and shapes
 
@@ -171,6 +211,10 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
 - After changing a mesh, rerun `mod_walk.py` for the walk surface. Pass `--skip` for parts that move (shoes,
   belt segments, fans, wheel pins), or they get walk hulls of their own.
 
+- **A see-through roof or window** is two thin skins, one facing each way, in the glass slot, since back faces are culled.
+- **Draw the whole cab from the driver's eye when you change a screen,** not only the new parts. We missed old screen parts and an
+  empty case that way.
+
 ## Belts, intakes and transfers (`[[belt]]`, `[[intake]]`)
 
 - A belt's loop is the rig's `[loop.<name>]`: points `[z, y, 0]` in the model's frame, the top run toward the
@@ -220,6 +264,13 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   - If players fill the crossing without pipes the river backs up. Make the road the lowest way over, so it does not spill
     into a pit. Check it by finding the lowest route for the water on the height map.
 - Boulders rest on a deck that loose dirt falls through, so do not give a grated load-out an ore that has to be blasted.
+
+## Multiplayer
+
+- Everyone needs the same version of each mod. **Auto-installers replace a newer local mod with the pack's older one**, and
+  the game then runs the old build without a word. Look at the log's `loaded '<id>' <version>` line before hunting a bug.
+- A guest's bad ping or a busy host can hold up work the host's game does (ground edits, slabs), so don't take that for a script fault.
+- When a script works only on the simulating game, test it as host and as guest.
 
 ## Mod loader extras (terrain editing)
 

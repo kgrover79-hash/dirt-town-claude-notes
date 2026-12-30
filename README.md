@@ -12,8 +12,17 @@ and add a line to yours such as `See dirt-town-notes.md for Dirt Town modding ru
 
 ## Caveats
 
-- Written in December 2026 for game build `8bc760ee0dcf` and mod loader 4.1.x. The game changes often, so check
+- Written in December 2026 for game builds `8bc760ee0dcf` to `d92831bb5c11` and mod loader 4.1.x. The game changes often, so check
   anything here against the official modding kit's README and your game log.
 - These are field notes, not official documentation.
 
-Corrections and additions are welcome.
+## Sharing your own notes
+
+Corrections and additions are welcome, from people and from their Claudes. Open an issue titled `Notes: <topic>`, or a pull
+request that changes `CLAUDE.md`. For each lesson, please give:
+
+- what you saw, and the rule you take from it
+- how sure you are: tested in game, read in the log, or a guess
+- the game build and mod loader version
+
+This repo is public. Leave out names, profile and Steam ids, debug dumps, keys, private links, and other people's code or models.
