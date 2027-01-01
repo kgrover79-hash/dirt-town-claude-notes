@@ -4,7 +4,7 @@ Lessons from building machine mods for the Steam game **Dirt Town**: excavators,
 planer, a slipform paver, a tracked crusher, buckets and a custom map. Most of it is about what the game refuses or does
 differently from what the docs suggest. It was all learned the hard way, in game.
 
-These notes were written in December 2026, first against game build `8bc760ee0dcf`, later `d92831bb5c11` (0.2.0), and the
+These notes were written in December 2026 and January 2027, first against game build `8bc760ee0dcf`, later `d92831bb5c11` (0.2.0), and the
 community mod loader 4.1.x.
 The game changes often. Treat every rule here as "true when written" and check it against the current kit and logs.
 
@@ -63,6 +63,9 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
 - **`[coupler]` and `[bracket]` cannot be on one item**, and `[[screen]] page = "dig"` needs a grade hold with `servo.keeps`,
   which needs `[coupler]`. A bracket machine has to draw a dig page of its own with model parts and the cab script.
 - **`dt_check.py` can also be too strict.** The 4.1.7 one refuses `revs` on an engine beside a `[[motor]]`, which the game takes.
+- **Every `[model.paint]` row must name a paint area the model still has.** After cutting parts out of a mesh, drop the rows
+  left over, or the whole mod is refused.
+- **`[[driver]] on` must be its seat's own `part`.**
 
 ## Scripts (Luau)
 
@@ -99,6 +102,16 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   that Windows also exposes as a second "joystick" device with a stick role. Setting that joystick's role to
   `off` in the game's machine settings fixed it.
 
+- **`Part:show` makes the whole cab twitch.** Each call that changes *how many* parts are drawn jogs the cab for a frame. Seven-segment
+  figures that came and went with every change of depth or revs looked like a shaking cab. Hide a part by sliding it about 10 mm
+  behind an opaque face instead, and keep `show` for what changes rarely. (Tested in game on build `d92831bb5c11`: a cab script that
+  only showed and hid ten parts shook; the same display hidden by `slide` did not. One part `spin`-ing, `slide`-ing or `turn`-ing was fine.)
+- **A cab that seems to shake can have other causes too.** A `[[seat]] spring` with `travel` moves the eye against the cab each time a heavy
+  arm stops; `travel = 0` stops it.
+- **Hunting a visual fault:** order several copies of the machine, each with one thing taken out or one thing alone, and always one
+  unchanged copy to compare with. Have each script log a line after a few seconds. A script the game stopped for its budget looks
+  just like a cured one, and misled us once.
+
 ## Rams, controls and hydraulics
 
 - Ram speed does **not** follow engine revs. It is rate × ask × the seat's Hydraulic speed setting. A ram's `revs`
@@ -121,6 +134,8 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
   was still at 4000, about that of its load.
 - **`[[seat]] float` on a bracket machine belongs to the pinned attachment**, so your own boom float gets no card line. Leave
   it out and give the control `shows = "<control>.value"`.
+- **"Cab follows the bucket" on a `[bracket]` machine** does nothing until its seat has `cab_follow`, a point in the pinned tool's frame near the middle
+  of its load. A `[coupler]` machine finds its bucket by itself and refuses the key.
 
 ## Attachments (`[hooks]`)
 
@@ -131,6 +146,9 @@ The kit's and the loader's `dt_check.py` are useful but miss these. Check them y
 - With the loader's Extended Luau, a carrier can tell which tool it wears: `world.nearest(where the tool would stand, "<id>")`
   and check the distance. Look about once a second, and have a fallback for players without the loader.
 - Buckets hung facing forward need checking against the stick through the whole turn, not just at both ends.
+- **A cutting body does not cut the hard materials** (rock, concrete, asphalt, quartz, ice), so a breaker's chisel just slides on them. Ours has the
+  host's render script dig a patch and put it back as rubble. Loose boulders are bodies, not ground: a hidden `[[jaw]]` on the
+  carrier, with its mouth at the chisel's point, splits those.
 
 ## Bodies, joints and shapes
 
@@ -286,6 +304,10 @@ The community mod loader (github.com/veilednet/DirtTownModLoader) adds Extended 
   dig.
 - Ground cells hold at most 4 material layers. A fill onto a full cell thickens the top layer, so new material can
   come up as the old one. `terrain.material` reports only the surface.
+- **To put a new material on a full cell, dig and fill it in the same tick.** The edits stack, the height never changes and nothing slides
+  in. Go deeper each time the surface still reads as the old material (we use 0.3, 0.7, 1.5, 3 and 5 m, fills of 1 m at most, and wait
+  20 ticks before reading), and only then build up. Dug in one tick and filled in a later one, loose ground slid in from
+  the sides and left holes 2 to 3 m deep beside the work. (Tested in game: 319 swaps on dumped ground, none failed.)
 - Material ids differ per site (the site's materials list index), so probe rather than hard-code. Give each test
   dab its own spot: overlapping dabs bury each other.
 - A dig radius of 0.13 m touches one 0.25 m cell exactly, with no soft edge.

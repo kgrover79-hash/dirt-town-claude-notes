@@ -12,7 +12,7 @@ and add a line to yours such as `See dirt-town-notes.md for Dirt Town modding ru
 
 ## Caveats
 
-- Written in December 2026 for game builds `8bc760ee0dcf` to `d92831bb5c11` and mod loader 4.1.x. The game changes often, so check
+- Written in December 2026 and January 2027 for game builds `8bc760ee0dcf` to `d92831bb5c11` and mod loader 4.1.x. The game changes often, so check
   anything here against the official modding kit's README and your game log.
 - These are field notes, not official documentation.
 
